@@ -83,6 +83,12 @@ window.__ModuleLoader__.load({
       'media.missing': '这一侧没有文件',
       'media.tooLarge': '文件过大，无法预览（{size}）',
       'media.imageAlt': '文件预览：{path}',
+      'media.zoom': '图片缩放',
+      'media.zoomIn': '放大',
+      'media.zoomOut': '缩小',
+      'media.zoomMenu': '选择缩放比例',
+      'media.zoomFit': '适应窗口',
+      'media.zoomActual': '实际大小',
       'diff.created': '新建的文件',
       'diff.deleted': '删除的文件',
       'diff.unchanged': '两侧内容相同',
@@ -260,6 +266,12 @@ window.__ModuleLoader__.load({
       'media.missing': 'No file on this side',
       'media.tooLarge': 'File too large to preview ({size})',
       'media.imageAlt': 'File preview: {path}',
+      'media.zoom': 'Image zoom',
+      'media.zoomIn': 'Zoom in',
+      'media.zoomOut': 'Zoom out',
+      'media.zoomMenu': 'Choose a zoom level',
+      'media.zoomFit': 'Fit to window',
+      'media.zoomActual': 'Actual size',
       'diff.created': 'Created file',
       'diff.deleted': 'Deleted file',
       'diff.unchanged': 'Both sides hold the same lines',
@@ -760,6 +772,7 @@ window.__ModuleLoader__.load({
 .dsh-git-diffAdd .dsh-git-diffSign,.dsh-git-diffDel .dsh-git-diffSign{color:var(--dsh-git-diff-marker)}
 .dsh-git-diffContext .dsh-git-diffText{color:var(--dsw-alias-label-secondary)}
 .dsh-git-diffEmpty{background:var(--dsh-git-diff-empty-fill)}
+.dsh-git-mediaWrap{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 .dsh-git-media{flex:1;min-height:0;overflow:auto;padding:12px 0 16px}
 .dsh-git-mediaCompare{display:flex;align-items:stretch;gap:12px;min-height:100%;padding:0 12px}
 .dsh-git-mediaCompare[data-stacked="true"]{flex-direction:column}
@@ -767,10 +780,21 @@ window.__ModuleLoader__.load({
 .dsh-git-mediaHead{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;line-height:16px;color:var(--dsh-git-faint)}
 .dsh-git-mediaSize{font-variant-numeric:tabular-nums}
 .dsh-git-mediaStage{flex:1;min-height:200px;display:flex;align-items:center;justify-content:center;overflow:auto;border-radius:6px;background-color:var(--dsw-alias-bg-base);background-image:linear-gradient(45deg,var(--dsh-git-hover) 25%,transparent 25%,transparent 75%,var(--dsh-git-hover) 75%),linear-gradient(45deg,var(--dsh-git-hover) 25%,transparent 25%,transparent 75%,var(--dsh-git-hover) 75%);background-size:16px 16px;background-position:0 0,8px 8px}
-.dsh-git-mediaImage{display:block;max-width:100%;max-height:56vh;object-fit:contain}
+.dsh-git-mediaCanvas{display:flex;align-items:center;justify-content:center;min-width:100%;min-height:100%;padding:8px;box-sizing:border-box}
+.dsh-git-mediaImage{display:block;max-width:none;max-height:none}
 .dsh-git-mediaAudio{width:100%;padding:8px}
 .dsh-git-mediaVideo{width:100%;max-height:56vh;background:#000}
 .dsh-git-mediaNote{margin:0;padding:12px;font-size:12px;line-height:18px;color:var(--dsh-git-faint);text-align:center}
+.dsh-git-mediaZoom{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:2px;border-radius:999px;border:.5px solid var(--dsw-alias-border-l1);background:var(--dsw-menu-surface-fill,var(--dsw-alias-bg-layer-1));box-shadow:0 6px 18px color-mix(in srgb, var(--dsw-alias-bg-base) 55%, transparent);z-index:3}
+.dsh-git-mediaZoomWrap{position:relative;display:inline-flex;align-items:center}
+.dsh-git-mediaZoomButton{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 6px;border:0;border-radius:999px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;cursor:pointer}
+.dsh-git-mediaZoomButton:hover:not(:disabled){background:var(--dsh-git-hover)}
+.dsh-git-mediaZoomButton:disabled{opacity:.4;cursor:default}
+.dsh-git-mediaZoomPercent{display:inline-flex;align-items:center;gap:2px;min-width:64px;font-variant-numeric:tabular-nums}
+.dsh-git-mediaZoomMenu{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);display:flex;flex-direction:column;gap:1px;min-width:112px;padding:4px;border-radius:var(--dsw-radius-lg);background:var(--dsw-menu-surface-fill,var(--dsw-alias-bg-layer-1));box-shadow:0 10px 28px color-mix(in srgb, var(--dsw-alias-bg-base) 65%, transparent);z-index:4}
+.dsh-git-mediaZoomOption{display:flex;align-items:center;justify-content:flex-start;width:100%;min-height:28px;padding:0 8px;border:0;border-radius:var(--dsw-radius-md);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;cursor:pointer}
+.dsh-git-mediaZoomOption:hover{background:var(--dsh-git-hover)}
+.dsh-git-mediaZoomOption[aria-checked="true"]{background:var(--dsh-git-selected)}
 .dsh-git-diffTitle{display:inline-flex;align-items:center;gap:4px;min-width:0}
 .dsh-git-state{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:32px 24px;text-align:center;color:var(--dsh-git-faint)}
 .dsh-git-stateTitle{margin:0;font-size:13px;font-weight:500;line-height:20px;color:var(--dsw-alias-label-primary)}
@@ -3335,14 +3359,33 @@ window.__ModuleLoader__.load({
       return (value / (1024 * 1024)).toFixed(1) + ' MB'
     }
 
+    /** Zoom presets offered by the image preview menu. */
+    const MEDIA_ZOOM_PRESETS = Object.freeze([0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 8])
+    /** Lowest and highest image zoom factors. */
+    const MEDIA_ZOOM_MIN = 0.1
+    const MEDIA_ZOOM_MAX = 8
+    /** Factor one zoom button click or wheel notch applies. */
+    const MEDIA_ZOOM_FACTOR = 1.25
+
+    /**
+     * Clamp one image zoom factor into the supported range.
+     * @param value - raw factor.
+     * @returns the factor within `MEDIA_ZOOM_MIN`..`MEDIA_ZOOM_MAX`.
+     */
+    function clampMediaZoom(value) {
+      if (!Number.isFinite(value)) return 1
+      return Math.min(MEDIA_ZOOM_MAX, Math.max(MEDIA_ZOOM_MIN, value))
+    }
+
     /**
      * Render one previewable binary as a blob URL inside the media stage.
-     * @param props - payload, media kind, copy, and file path.
+     * @param props - payload, media kind, copy, file path, zoom factor, and natural-size reporter.
      * @returns the image, audio, or video element.
      */
     function MediaAsset(props) {
-      const { data, kind, t, path: filePath } = props
+      const { data, kind, t, path: filePath, zoom, onNaturalSize } = props
       const [url, setUrl] = useState(null)
+      const [natural, setNatural] = useState(null)
       useEffect(() => {
         if (data === null || typeof data !== 'object' || data.exists !== true || data.tooLarge === true) return undefined
         const bytes = typeof data.base64 === 'string' ? base64ToBytes(data.base64) : null
@@ -3354,10 +3397,28 @@ window.__ModuleLoader__.load({
           URL.revokeObjectURL(objectUrl)
         }
       }, [data])
+      useEffect(() => {
+        setNatural(null)
+      }, [data])
       if (url === null) return h('span', { key: 'spin', className: 'dsh-git-spinner', 'aria-hidden': 'true' })
       if (kind === 'audio') return h('audio', { key: 'audio', className: 'dsh-git-mediaAudio', controls: true, src: url })
       if (kind === 'video') return h('video', { key: 'video', className: 'dsh-git-mediaVideo', controls: true, src: url })
-      return h('img', { key: 'image', className: 'dsh-git-mediaImage', src: url, alt: t('media.imageAlt', { path: filePath }) })
+      const width = natural === null ? null : Math.max(1, Math.round(natural.width * zoom))
+      return h('img', {
+        key: 'image',
+        className: 'dsh-git-mediaImage',
+        src: url,
+        alt: t('media.imageAlt', { path: filePath }),
+        draggable: false,
+        style: width === null ? { visibility: 'hidden', maxWidth: '100%' } : { width: width + 'px' },
+        onLoad: (event) => {
+          const node = event.currentTarget
+          const size = { width: node.naturalWidth, height: node.naturalHeight }
+          if (!(size.width > 0) || !(size.height > 0)) return
+          setNatural(size)
+          if (typeof onNaturalSize === 'function') onNaturalSize(size)
+        },
+      })
     }
 
     /**
@@ -3371,7 +3432,13 @@ window.__ModuleLoader__.load({
       const [state, setState] = useState({ phase: 'loading', old: null, next: null, error: null })
       const [attempt, setAttempt] = useState(0)
       const [stacked, setStacked] = useState(false)
+      const [zoom, setZoom] = useState(1)
+      const [autoFit, setAutoFit] = useState(true)
+      const [natural, setNatural] = useState({ old: null, next: null })
+      const [menuOpen, setMenuOpen] = useState(false)
       const rootRef = useRef(null)
+      const stageRef = useRef(null)
+      const menuRef = useRef(null)
 
       useEffect(() => {
         const node = rootRef.current
@@ -3408,19 +3475,102 @@ window.__ModuleLoader__.load({
         }
       }, [repo, filePath, JSON.stringify(oldRev), JSON.stringify(newRev), attempt, loadBlob, t])
 
-      const pane = (key, label, data) => h('section', { key, className: 'dsh-git-mediaPane' }, [
+      const reportNatural = useCallback((side, size) => {
+        setNatural((current) => {
+          const previous = current[side]
+          if (previous !== null && previous.width === size.width && previous.height === size.height) return current
+          return { ...current, [side]: size }
+        })
+      }, [])
+
+      const applyFit = useCallback(() => {
+        const stage = stageRef.current
+        if (stage === null) return
+        const sizes = [natural.old, natural.next].filter((size) => size !== null)
+        if (sizes.length === 0) return
+        const maxWidth = Math.max(...sizes.map((size) => size.width))
+        const maxHeight = Math.max(...sizes.map((size) => size.height))
+        const width = stage.clientWidth - 16
+        const height = stage.clientHeight - 16
+        if (!(maxWidth > 0) || !(maxHeight > 0) || !(width > 0) || !(height > 0)) return
+        setZoom(clampMediaZoom(Math.min(1, width / maxWidth, height / maxHeight)))
+      }, [natural])
+
+      useEffect(() => {
+        if (autoFit) applyFit()
+      }, [autoFit, applyFit, stacked, state.phase])
+
+      useEffect(() => {
+        const stage = stageRef.current
+        if (stage === null || typeof ResizeObserver === 'undefined') return undefined
+        const observer = new ResizeObserver(() => {
+          if (autoFit) applyFit()
+        })
+        observer.observe(stage)
+        return () => { observer.disconnect() }
+      }, [autoFit, applyFit])
+
+      useEffect(() => {
+        const stage = stageRef.current
+        if (stage === null || kind !== 'image') return undefined
+        const onWheel = (event) => {
+          if (!(event.ctrlKey || event.metaKey)) return
+          event.preventDefault()
+          setAutoFit(false)
+          setZoom((current) => clampMediaZoom(current * (event.deltaY < 0 ? MEDIA_ZOOM_FACTOR : 1 / MEDIA_ZOOM_FACTOR)))
+        }
+        stage.addEventListener('wheel', onWheel, { passive: false })
+        return () => { stage.removeEventListener('wheel', onWheel) }
+      }, [kind, state.phase, stacked])
+
+      useEffect(() => {
+        if (!menuOpen) return undefined
+        const onPointerDown = (event) => {
+          const node = menuRef.current
+          if (node !== null && event.target instanceof Node && node.contains(event.target)) return
+          setMenuOpen(false)
+        }
+        const onKeyDown = (event) => {
+          if (event.key === 'Escape') setMenuOpen(false)
+        }
+        document.addEventListener('pointerdown', onPointerDown)
+        document.addEventListener('keydown', onKeyDown)
+        return () => {
+          document.removeEventListener('pointerdown', onPointerDown)
+          document.removeEventListener('keydown', onKeyDown)
+        }
+      }, [menuOpen])
+
+      const setManualZoom = (value) => {
+        setAutoFit(false)
+        setZoom(clampMediaZoom(value))
+      }
+
+      const pane = (key, label, data, side) => h('section', { key, className: 'dsh-git-mediaPane' }, [
         h('header', { key: 'head', className: 'dsh-git-mediaHead' }, [
           h('span', { key: 'label' }, label),
           data !== null && typeof data === 'object' && data.exists === true && data.tooLarge !== true
             ? h('span', { key: 'size', className: 'dsh-git-mediaSize' }, formatBytes(data.size))
             : null,
         ]),
-        h('div', { key: 'stage', className: 'dsh-git-mediaStage' }, [
+        h('div', {
+          key: 'stage',
+          className: 'dsh-git-mediaStage',
+          ref: side === 'old' ? stageRef : undefined,
+        }, [
           data === null || typeof data !== 'object' || data.exists !== true
             ? h('p', { key: 'missing', className: 'dsh-git-mediaNote' }, t('media.missing'))
             : data.tooLarge === true
               ? h('p', { key: 'large', className: 'dsh-git-mediaNote' }, t('media.tooLarge', { size: formatBytes(data.size) }))
-              : h(MediaAsset, { key: 'asset', data, kind, t, path: filePath }),
+              : h('div', { key: 'canvas', className: 'dsh-git-mediaCanvas' }, h(MediaAsset, {
+                key: 'asset',
+                data,
+                kind,
+                t,
+                path: filePath,
+                zoom,
+                onNaturalSize: (size) => { reportNatural(side, size) },
+              })),
         ]),
       ])
 
@@ -3439,11 +3589,82 @@ window.__ModuleLoader__.load({
         ])
       } else {
         body = h('div', { key: 'compare', className: 'dsh-git-mediaCompare', 'data-stacked': stacked ? 'true' : 'false' }, [
-          pane('old', oldLabel, state.old),
-          pane('new', newLabel, state.next),
+          pane('old', oldLabel, state.old, 'old'),
+          pane('new', newLabel, state.next, 'next'),
         ])
       }
-      return h('div', { key: 'media', className: 'dsh-git-media', ref: rootRef }, body)
+
+      const hasImage = kind === 'image' && state.phase === 'ready'
+        && ((state.old !== null && state.old.exists === true && state.old.tooLarge !== true)
+          || (state.next !== null && state.next.exists === true && state.next.tooLarge !== true))
+      const zoomPercent = Math.round(zoom * 100)
+      const zoomControl = hasImage ? h('div', {
+        key: 'zoom',
+        className: 'dsh-git-mediaZoom',
+        role: 'group',
+        'aria-label': t('media.zoom'),
+      }, [
+        h('button', {
+          key: 'out',
+          type: 'button',
+          className: 'dsh-git-mediaZoomButton',
+          'aria-label': t('media.zoomOut'),
+          title: t('media.zoomOut'),
+          disabled: zoom <= MEDIA_ZOOM_MIN + 0.0001,
+          onClick: () => { setManualZoom(zoom / MEDIA_ZOOM_FACTOR) },
+        }, '−'),
+        h('div', { key: 'menu-wrap', className: 'dsh-git-mediaZoomWrap', ref: menuRef }, [
+          h('button', {
+            key: 'percent',
+            type: 'button',
+            className: 'dsh-git-mediaZoomButton dsh-git-mediaZoomPercent',
+            'aria-haspopup': 'menu',
+            'aria-expanded': menuOpen,
+            'aria-label': t('media.zoomMenu'),
+            title: t('media.zoomMenu'),
+            onClick: () => { setMenuOpen((open) => !open) },
+          }, [zoomPercent + '%', h('span', { key: 'chevron', className: 'dsh-git-chevron', 'aria-hidden': 'true' }, chevronGlyph(8))]),
+          menuOpen ? h('div', { key: 'menu', className: 'dsh-git-mediaZoomMenu', role: 'menu' }, [
+            h('button', {
+              key: 'fit',
+              type: 'button',
+              role: 'menuitemradio',
+              className: 'dsh-git-mediaZoomOption',
+              'aria-checked': autoFit,
+              onClick: () => { setAutoFit(true); setMenuOpen(false) },
+            }, t('media.zoomFit')),
+            h('button', {
+              key: 'actual',
+              type: 'button',
+              role: 'menuitemradio',
+              className: 'dsh-git-mediaZoomOption',
+              'aria-checked': !autoFit && Math.abs(zoom - 1) < 0.0001,
+              onClick: () => { setManualZoom(1); setMenuOpen(false) },
+            }, t('media.zoomActual')),
+            ...MEDIA_ZOOM_PRESETS.filter((step) => Math.abs(step - 1) > 0.0001).map((step) => h('button', {
+              key: 'zoom-' + step,
+              type: 'button',
+              role: 'menuitemradio',
+              className: 'dsh-git-mediaZoomOption',
+              'aria-checked': !autoFit && Math.abs(zoom - step) < 0.0001,
+              onClick: () => { setManualZoom(step); setMenuOpen(false) },
+            }, Math.round(step * 100) + '%')),
+          ]) : null,
+        ]),
+        h('button', {
+          key: 'in',
+          type: 'button',
+          className: 'dsh-git-mediaZoomButton',
+          'aria-label': t('media.zoomIn'),
+          title: t('media.zoomIn'),
+          disabled: zoom >= MEDIA_ZOOM_MAX - 0.0001,
+          onClick: () => { setManualZoom(zoom * MEDIA_ZOOM_FACTOR) },
+        }, '+'),
+      ]) : null
+      return h('div', { key: 'wrap', className: 'dsh-git-mediaWrap', ref: rootRef }, [
+        h('div', { key: 'media', className: 'dsh-git-media' }, body),
+        zoomControl,
+      ])
     }
 
     /** Stand-in selector hook used when the slot kit omits `useSessions`. */

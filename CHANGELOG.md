@@ -11,6 +11,16 @@ moved or reshaped behaviour under `Changed`, corrected behaviour under `Fixed`.
 
 - Nothing yet.
 
+## 2.3.0
+
+### Added
+
+- Image previews now zoom, like a normal image viewer: a floating `−` / `%` /
+  `+` control sits over the preview, the percentage opens fit-to-window,
+  actual-size, and 25 %–800 % presets, and `Ctrl/Cmd` + wheel adjusts the same
+  scale. Both sides always share one zoom factor, and images start fit to the
+  pane.
+
 ## 2.2.0
 
 ### Added
