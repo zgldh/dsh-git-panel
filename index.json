@@ -48,16 +48,16 @@
         ]
       },
       "dist-tags": {
-        "latest": "2.3.0"
+        "latest": "2.4.0"
       },
       "versions": [
         {
-          "version": "2.3.0",
-          "publishTimestamp": 1796906823,
+          "version": "2.4.0",
+          "publishTimestamp": 1796908717,
           "source": {
             "type": "git",
             "url": "https://github.com/zgldh/dsh-git-panel",
-            "commit": "bcc4c9dd84f89b9e5031329d05519075c38b397f"
+            "commit": "6bfdc36caad8e2e83fff724ca9793a6388a8c904"
           },
           "engines": {
             "dsh": ">=0.2.1-rc.3 <0.3.0"
