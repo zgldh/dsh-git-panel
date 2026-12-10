@@ -773,15 +773,15 @@ window.__ModuleLoader__.load({
 .dsh-git-diffContext .dsh-git-diffText{color:var(--dsw-alias-label-secondary)}
 .dsh-git-diffEmpty{background:var(--dsh-git-diff-empty-fill)}
 .dsh-git-mediaWrap{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
-.dsh-git-media{flex:1;min-height:0;overflow:auto;padding:12px 0 16px}
-.dsh-git-mediaCompare{display:flex;align-items:stretch;gap:12px;min-height:100%;padding:0 12px}
+.dsh-git-media{flex:1;min-height:0;overflow:auto;padding:12px 0 16px;box-sizing:border-box}
+.dsh-git-mediaCompare{display:flex;align-items:stretch;gap:12px;height:100%;min-height:0;padding:0 12px}
 .dsh-git-mediaCompare[data-stacked="true"]{flex-direction:column}
-.dsh-git-mediaPane{flex:1 1 0;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px;padding:8px;border:.5px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1)}
+.dsh-git-mediaPane{flex:1 1 0;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:6px;padding:8px;border:.5px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1)}
 .dsh-git-mediaHead{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;line-height:16px;color:var(--dsh-git-faint)}
 .dsh-git-mediaSize{font-variant-numeric:tabular-nums}
-.dsh-git-mediaStage{flex:1;min-height:200px;display:flex;align-items:center;justify-content:center;overflow:auto;border-radius:6px;background-color:var(--dsw-alias-bg-base);background-image:linear-gradient(45deg,var(--dsh-git-hover) 25%,transparent 25%,transparent 75%,var(--dsh-git-hover) 75%),linear-gradient(45deg,var(--dsh-git-hover) 25%,transparent 25%,transparent 75%,var(--dsh-git-hover) 75%);background-size:16px 16px;background-position:0 0,8px 8px}
-.dsh-git-mediaCanvas{display:flex;align-items:center;justify-content:center;min-width:100%;min-height:100%;padding:8px;box-sizing:border-box}
-.dsh-git-mediaImage{display:block;max-width:none;max-height:none}
+.dsh-git-mediaStage{flex:1;min-height:120px;overflow:auto;border-radius:6px;background-color:var(--dsw-alias-bg-base);background-image:linear-gradient(45deg,var(--dsh-git-hover) 25%,transparent 25%,transparent 75%,var(--dsh-git-hover) 75%),linear-gradient(45deg,var(--dsh-git-hover) 25%,transparent 25%,transparent 75%,var(--dsh-git-hover) 75%);background-size:16px 16px;background-position:0 0,8px 8px}
+.dsh-git-mediaCanvas{display:flex;align-items:center;justify-content:center;width:max-content;min-width:100%;min-height:100%;padding:8px;box-sizing:border-box}
+.dsh-git-mediaImage{display:block;flex:none;max-width:none;max-height:none}
 .dsh-git-mediaAudio{width:100%;padding:8px}
 .dsh-git-mediaVideo{width:100%;max-height:56vh;background:#000}
 .dsh-git-mediaNote{margin:0;padding:12px;font-size:12px;line-height:18px;color:var(--dsh-git-faint);text-align:center}
@@ -3438,6 +3438,7 @@ window.__ModuleLoader__.load({
       const [menuOpen, setMenuOpen] = useState(false)
       const rootRef = useRef(null)
       const stageRef = useRef(null)
+      const newStageRef = useRef(null)
       const menuRef = useRef(null)
 
       useEffect(() => {
@@ -3511,16 +3512,16 @@ window.__ModuleLoader__.load({
       }, [autoFit, applyFit])
 
       useEffect(() => {
-        const stage = stageRef.current
-        if (stage === null || kind !== 'image') return undefined
+        const node = rootRef.current
+        if (node === null || kind !== 'image') return undefined
         const onWheel = (event) => {
           if (!(event.ctrlKey || event.metaKey)) return
           event.preventDefault()
           setAutoFit(false)
           setZoom((current) => clampMediaZoom(current * (event.deltaY < 0 ? MEDIA_ZOOM_FACTOR : 1 / MEDIA_ZOOM_FACTOR)))
         }
-        stage.addEventListener('wheel', onWheel, { passive: false })
-        return () => { stage.removeEventListener('wheel', onWheel) }
+        node.addEventListener('wheel', onWheel, { passive: false })
+        return () => { node.removeEventListener('wheel', onWheel) }
       }, [kind, state.phase, stacked])
 
       useEffect(() => {
@@ -3546,6 +3547,36 @@ window.__ModuleLoader__.load({
         setZoom(clampMediaZoom(value))
       }
 
+      /**
+       * Mirror one stage's scroll offset onto the other one.
+       *
+       * Offsets are mapped by their fraction of each stage's scrollable range,
+       * so two images of different pixel sizes still show the corresponding
+       * area. The mirrored event lands within a pixel of the target ratio, so
+       * its own handler does not write back and the two stages cannot ping-pong.
+       * @param source - stage the reader scrolled.
+       * @param target - stage to move.
+       */
+      const syncStageScroll = (source, target) => {
+        const sourceMaxX = source.scrollWidth - source.clientWidth
+        const sourceMaxY = source.scrollHeight - source.clientHeight
+        const targetMaxX = target.scrollWidth - target.clientWidth
+        const targetMaxY = target.scrollHeight - target.clientHeight
+        const ratioX = sourceMaxX > 0 ? source.scrollLeft / sourceMaxX : 0
+        const ratioY = sourceMaxY > 0 ? source.scrollTop / sourceMaxY : 0
+        const left = Math.round(ratioX * Math.max(0, targetMaxX))
+        const top = Math.round(ratioY * Math.max(0, targetMaxY))
+        if (Math.abs(target.scrollLeft - left) > 1) target.scrollLeft = left
+        if (Math.abs(target.scrollTop - top) > 1) target.scrollTop = top
+      }
+
+      const handleStageScroll = (side) => (event) => {
+        if (kind !== 'image') return
+        const target = side === 'old' ? newStageRef.current : stageRef.current
+        if (target === null) return
+        syncStageScroll(event.currentTarget, target)
+      }
+
       const pane = (key, label, data, side) => h('section', { key, className: 'dsh-git-mediaPane' }, [
         h('header', { key: 'head', className: 'dsh-git-mediaHead' }, [
           h('span', { key: 'label' }, label),
@@ -3556,7 +3587,8 @@ window.__ModuleLoader__.load({
         h('div', {
           key: 'stage',
           className: 'dsh-git-mediaStage',
-          ref: side === 'old' ? stageRef : undefined,
+          ref: side === 'old' ? stageRef : newStageRef,
+          onScroll: handleStageScroll(side),
         }, [
           data === null || typeof data !== 'object' || data.exists !== true
             ? h('p', { key: 'missing', className: 'dsh-git-mediaNote' }, t('media.missing'))

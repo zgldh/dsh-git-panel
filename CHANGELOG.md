@@ -11,6 +11,21 @@ moved or reshaped behaviour under `Changed`, corrected behaviour under `Fixed`.
 
 - Nothing yet.
 
+## 2.4.0
+
+### Added
+
+- Image previews scroll in sync: moving either side horizontally or vertically
+  moves the other by the same fraction of its scroll range, so a zoomed-in
+  comparison stays aligned.
+
+### Fixed
+
+- `Ctrl/Cmd` + wheel now zooms from either the parent or the this-commit pane
+  (the new pane previously fell through to the browser's page zoom).
+- Zoomed images scroll inside their own panes instead of stretching the whole
+  preview, restoring vertical scrolling at high zoom levels.
+
 ## 2.3.0
 
 ### Added
