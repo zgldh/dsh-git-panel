@@ -73,6 +73,16 @@ window.__ModuleLoader__.load({
       'diff.truncated': '已截断',
       'diff.truncatedLines': '只显示前 {count} 行',
       'diff.binary': '二进制文件，无法显示改动',
+      'media.loading': '正在加载文件…',
+      'media.loadFailed': '文件加载失败',
+      'media.parent': '父提交',
+      'media.commit': '本次提交',
+      'media.head': 'HEAD',
+      'media.index': '暂存区',
+      'media.worktree': '工作区',
+      'media.missing': '这一侧没有文件',
+      'media.tooLarge': '文件过大，无法预览（{size}）',
+      'media.imageAlt': '文件预览：{path}',
       'diff.created': '新建的文件',
       'diff.deleted': '删除的文件',
       'diff.unchanged': '两侧内容相同',
@@ -240,6 +250,16 @@ window.__ModuleLoader__.load({
       'diff.truncated': 'Truncated',
       'diff.truncatedLines': 'Showing the first {count} lines',
       'diff.binary': 'Binary file; changes cannot be shown',
+      'media.loading': 'Loading file…',
+      'media.loadFailed': 'Failed to load the file',
+      'media.parent': 'Parent',
+      'media.commit': 'This commit',
+      'media.head': 'HEAD',
+      'media.index': 'Index',
+      'media.worktree': 'Working tree',
+      'media.missing': 'No file on this side',
+      'media.tooLarge': 'File too large to preview ({size})',
+      'media.imageAlt': 'File preview: {path}',
       'diff.created': 'Created file',
       'diff.deleted': 'Deleted file',
       'diff.unchanged': 'Both sides hold the same lines',
@@ -740,6 +760,17 @@ window.__ModuleLoader__.load({
 .dsh-git-diffAdd .dsh-git-diffSign,.dsh-git-diffDel .dsh-git-diffSign{color:var(--dsh-git-diff-marker)}
 .dsh-git-diffContext .dsh-git-diffText{color:var(--dsw-alias-label-secondary)}
 .dsh-git-diffEmpty{background:var(--dsh-git-diff-empty-fill)}
+.dsh-git-media{flex:1;min-height:0;overflow:auto;padding:12px 0 16px}
+.dsh-git-mediaCompare{display:flex;align-items:stretch;gap:12px;min-height:100%;padding:0 12px}
+.dsh-git-mediaCompare[data-stacked="true"]{flex-direction:column}
+.dsh-git-mediaPane{flex:1 1 0;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px;padding:8px;border:.5px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1)}
+.dsh-git-mediaHead{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;line-height:16px;color:var(--dsh-git-faint)}
+.dsh-git-mediaSize{font-variant-numeric:tabular-nums}
+.dsh-git-mediaStage{flex:1;min-height:200px;display:flex;align-items:center;justify-content:center;overflow:auto;border-radius:6px;background-color:var(--dsw-alias-bg-base);background-image:linear-gradient(45deg,var(--dsh-git-hover) 25%,transparent 25%,transparent 75%,var(--dsh-git-hover) 75%),linear-gradient(45deg,var(--dsh-git-hover) 25%,transparent 25%,transparent 75%,var(--dsh-git-hover) 75%);background-size:16px 16px;background-position:0 0,8px 8px}
+.dsh-git-mediaImage{display:block;max-width:100%;max-height:56vh;object-fit:contain}
+.dsh-git-mediaAudio{width:100%;padding:8px}
+.dsh-git-mediaVideo{width:100%;max-height:56vh;background:#000}
+.dsh-git-mediaNote{margin:0;padding:12px;font-size:12px;line-height:18px;color:var(--dsh-git-faint);text-align:center}
 .dsh-git-diffTitle{display:inline-flex;align-items:center;gap:4px;min-width:0}
 .dsh-git-state{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:32px 24px;text-align:center;color:var(--dsh-git-faint)}
 .dsh-git-stateTitle{margin:0;font-size:13px;font-weight:500;line-height:20px;color:var(--dsw-alias-label-primary)}
@@ -1266,6 +1297,16 @@ window.__ModuleLoader__.load({
         nodes.push(h('p', { key: keyPrefix + '-truncated', className: 'dsh-git-diffNote' }, t('diff.truncated')))
       }
       return nodes
+    }
+
+    /**
+     * Tell whether one diff payload is Git's binary-file marker.
+     * @param value - `{ diff }` payload.
+     * @returns true when the patch carries no text lines because the file is binary.
+     */
+    function isBinaryDiff(value) {
+      return value !== null && value !== undefined && typeof value === 'object'
+        && typeof value.diff === 'string' && /(^|\n)Binary files /.test(value.diff)
     }
 
     /**
@@ -3028,6 +3069,7 @@ window.__ModuleLoader__.load({
       }, [parsed])
 
       const fileName = splitPath(target.path).name
+      const mediaKind = mediaKindOf(target.path)
 
       /** Open the whole file in the Sidebar's built-in text preview, like the review tab does. */
       const openWholeFile = () => {
@@ -3106,6 +3148,19 @@ window.__ModuleLoader__.load({
             onClick: () => { setAttempt((value) => value + 1) },
           }, t('state.retry')),
         ]))
+      } else if (parsed.binary === true && mediaKind !== null && typeof props.loadBlob === 'function') {
+        children.push(h(BinaryMediaPreview, {
+          key: 'media',
+          t,
+          kind: mediaKind,
+          repo: target.repo,
+          path: target.path,
+          oldRev: { type: 'parent', hash: target.hash },
+          newRev: { type: 'commit', hash: target.hash },
+          oldLabel: t('media.parent'),
+          newLabel: t('media.commit'),
+          loadBlob: props.loadBlob,
+        }))
       } else {
         children.push(h(SidebarDiffView, {
           key: 'diff',
@@ -3212,6 +3267,183 @@ window.__ModuleLoader__.load({
     /** Fallback translate function for a missing locale seat. */
     function fallbackTranslate(key) {
       return key
+    }
+
+    /** Previewable binary kinds, keyed by lowercase extension. */
+    const MEDIA_KIND_BY_EXTENSION = {
+      png: 'image',
+      jpg: 'image',
+      jpeg: 'image',
+      gif: 'image',
+      webp: 'image',
+      avif: 'image',
+      bmp: 'image',
+      ico: 'image',
+      svg: 'image',
+      mp3: 'audio',
+      wav: 'audio',
+      ogg: 'audio',
+      oga: 'audio',
+      flac: 'audio',
+      m4a: 'audio',
+      aac: 'audio',
+      mp4: 'video',
+      m4v: 'video',
+      webm: 'video',
+      ogv: 'video',
+      mov: 'video',
+      mkv: 'video',
+    }
+
+    /**
+     * Tell how one binary file can be previewed.
+     * @param filePath - repository-relative path.
+     * @returns image, audio, video, or null when the file has no native preview.
+     */
+    function mediaKindOf(filePath) {
+      const name = String(filePath).split('/').pop() || ''
+      const dot = name.lastIndexOf('.')
+      if (dot <= 0 || dot === name.length - 1) return null
+      return MEDIA_KIND_BY_EXTENSION[name.slice(dot + 1).toLowerCase()] || null
+    }
+
+    /**
+     * Decode one base64 payload into bytes.
+     * @param value - base64 text.
+     * @returns the bytes, or null when the payload is not base64.
+     */
+    function base64ToBytes(value) {
+      try {
+        const binary = window.atob(value)
+        const bytes = new Uint8Array(binary.length)
+        for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+        return bytes
+      } catch {
+        return null
+      }
+    }
+
+    /**
+     * Format a byte count for the preview header.
+     * @param value - byte count.
+     * @returns text such as `12.3 KB`.
+     */
+    function formatBytes(value) {
+      if (!Number.isFinite(value) || value < 0) return ''
+      if (value < 1024) return value + ' B'
+      if (value < 1024 * 1024) return (value / 1024).toFixed(1) + ' KB'
+      return (value / (1024 * 1024)).toFixed(1) + ' MB'
+    }
+
+    /**
+     * Render one previewable binary as a blob URL inside the media stage.
+     * @param props - payload, media kind, copy, and file path.
+     * @returns the image, audio, or video element.
+     */
+    function MediaAsset(props) {
+      const { data, kind, t, path: filePath } = props
+      const [url, setUrl] = useState(null)
+      useEffect(() => {
+        if (data === null || typeof data !== 'object' || data.exists !== true || data.tooLarge === true) return undefined
+        const bytes = typeof data.base64 === 'string' ? base64ToBytes(data.base64) : null
+        if (bytes === null) return undefined
+        const blob = new Blob([bytes], { type: typeof data.mime === 'string' && data.mime !== '' ? data.mime : 'application/octet-stream' })
+        const objectUrl = URL.createObjectURL(blob)
+        setUrl(objectUrl)
+        return () => {
+          URL.revokeObjectURL(objectUrl)
+        }
+      }, [data])
+      if (url === null) return h('span', { key: 'spin', className: 'dsh-git-spinner', 'aria-hidden': 'true' })
+      if (kind === 'audio') return h('audio', { key: 'audio', className: 'dsh-git-mediaAudio', controls: true, src: url })
+      if (kind === 'video') return h('video', { key: 'video', className: 'dsh-git-mediaVideo', controls: true, src: url })
+      return h('img', { key: 'image', className: 'dsh-git-mediaImage', src: url, alt: t('media.imageAlt', { path: filePath }) })
+    }
+
+    /**
+     * Render the native two-sided preview of one binary file: the old and new
+     * versions side by side on a wide surface, stacked on a narrow one.
+     * @param props - copy, media kind, repository/path, the two revisions, labels, and the blob loader.
+     * @returns the preview element.
+     */
+    function BinaryMediaPreview(props) {
+      const { t, kind, repo, path: filePath, oldRev, newRev, oldLabel, newLabel, loadBlob } = props
+      const [state, setState] = useState({ phase: 'loading', old: null, next: null, error: null })
+      const [attempt, setAttempt] = useState(0)
+      const [stacked, setStacked] = useState(false)
+      const rootRef = useRef(null)
+
+      useEffect(() => {
+        const node = rootRef.current
+        if (node === null || typeof ResizeObserver === 'undefined') return undefined
+        const observer = new ResizeObserver((entries) => {
+          const width = entries[0] === undefined ? 0 : entries[0].contentRect.width
+          setStacked(width > 0 && width < 520)
+        })
+        observer.observe(node)
+        return () => { observer.disconnect() }
+      }, [])
+
+      useEffect(() => {
+        const controller = new AbortController()
+        let active = true
+        setState({ phase: 'loading', old: null, next: null, error: null })
+        const load = (rev) => {
+          if (rev === null) return Promise.resolve({ exists: false })
+          return Promise.resolve(loadBlob({ repo, path: filePath, rev }, controller.signal))
+        }
+        Promise.all([load(oldRev), load(newRev)]).then(
+          (values) => {
+            if (!active || controller.signal.aborted) return
+            setState({ phase: 'ready', old: values[0], next: values[1], error: null })
+          },
+          (failure) => {
+            if (!active || controller.signal.aborted) return
+            setState({ phase: 'error', old: null, next: null, error: messageOf(failure, t) })
+          },
+        )
+        return () => {
+          active = false
+          controller.abort()
+        }
+      }, [repo, filePath, JSON.stringify(oldRev), JSON.stringify(newRev), attempt, loadBlob, t])
+
+      const pane = (key, label, data) => h('section', { key, className: 'dsh-git-mediaPane' }, [
+        h('header', { key: 'head', className: 'dsh-git-mediaHead' }, [
+          h('span', { key: 'label' }, label),
+          data !== null && typeof data === 'object' && data.exists === true && data.tooLarge !== true
+            ? h('span', { key: 'size', className: 'dsh-git-mediaSize' }, formatBytes(data.size))
+            : null,
+        ]),
+        h('div', { key: 'stage', className: 'dsh-git-mediaStage' }, [
+          data === null || typeof data !== 'object' || data.exists !== true
+            ? h('p', { key: 'missing', className: 'dsh-git-mediaNote' }, t('media.missing'))
+            : data.tooLarge === true
+              ? h('p', { key: 'large', className: 'dsh-git-mediaNote' }, t('media.tooLarge', { size: formatBytes(data.size) }))
+              : h(MediaAsset, { key: 'asset', data, kind, t, path: filePath }),
+        ]),
+      ])
+
+      let body
+      if (state.phase === 'loading') {
+        body = h('p', { key: 'loading', className: 'dsh-git-mediaNote', role: 'status' }, t('media.loading'))
+      } else if (state.phase === 'error') {
+        body = h('div', { key: 'error', className: 'dsh-git-mediaNote' }, [
+          h('span', { key: 'text' }, state.error === null ? t('media.loadFailed') : state.error),
+          h('button', {
+            key: 'retry',
+            type: 'button',
+            className: 'dsh-git-miniButton',
+            onClick: () => { setAttempt((value) => value + 1) },
+          }, t('state.retry')),
+        ])
+      } else {
+        body = h('div', { key: 'compare', className: 'dsh-git-mediaCompare', 'data-stacked': stacked ? 'true' : 'false' }, [
+          pane('old', oldLabel, state.old),
+          pane('new', newLabel, state.next),
+        ])
+      }
+      return h('div', { key: 'media', className: 'dsh-git-media', ref: rootRef }, body)
     }
 
     /** Stand-in selector hook used when the slot kit omits `useSessions`. */
@@ -3412,6 +3644,9 @@ window.__ModuleLoader__.load({
 
       /** Request parameters that scope the log request to the selected branch filter. */
       const logScopeParams = useCallback((scope) => (scope.kind === 'branch' ? { branch: scope.name } : {}), [])
+
+      /** Read one side of a binary file for the native preview. */
+      const loadBlob = useCallback(async (params, signal) => await invoke('blob', params, signal), [invoke])
 
       const showNotice = useCallback((tone, text) => {
         setNotice({ tone, text })
@@ -5194,6 +5429,25 @@ window.__ModuleLoader__.load({
             }),
           ])
         }
+        const mediaKind = mediaKindOf(selection.path)
+        if (isBinaryDiff(diff.data) && mediaKind !== null) {
+          const untracked = diff.data.untracked === true
+          const oldRev = selection.staged ? { type: 'head' } : (untracked ? null : { type: 'index' })
+          const newRev = selection.staged ? { type: 'index' } : { type: 'worktree' }
+          const media = h('div', { key: 'body', className: 'dsh-git-diffBody dsh-git-diffBodyMedia' }, h(BinaryMediaPreview, {
+            key: 'media',
+            t,
+            kind: mediaKind,
+            repo: repository,
+            path: selection.path,
+            oldRev,
+            newRev,
+            oldLabel: selection.staged ? t('media.head') : t('media.index'),
+            newLabel: selection.staged ? t('media.index') : t('media.worktree'),
+            loadBlob,
+          }))
+          return h('div', { key: 'diff-pane', className: 'dsh-git-diff' }, [head, media])
+        }
         const body = h('div', { key: 'body', className: 'dsh-git-diffBody' }, diffNodes(diff.data, t, 'diff'))
         return h('div', { key: 'diff-pane', className: 'dsh-git-diff' }, [head, body])
       })()
@@ -5256,6 +5510,7 @@ window.__ModuleLoader__.load({
         const t = ctx.locale.bind('git.view')
         const callHost = (action, params, signal) => postGitAction(action, params, signal, t)
         const loadCommitDiff = (params, signal) => callHost('commitDiff', params, signal)
+        const loadBlob = (params, signal) => callHost('blob', params, signal)
 
         // Commit-file diffs are a right-Sidebar resource type of this bundle: the
         // address names the repository, commit, and file, so the tab deduplicates
@@ -5275,7 +5530,7 @@ window.__ModuleLoader__.load({
           name: 'sidebar.right.pane.tab',
           key: COMMIT_DIFF_TAB_ID,
           locale: 'git.view',
-          inject: (sessionId) => ({ loadCommitDiff, sessionId }),
+          inject: (sessionId) => ({ loadCommitDiff, loadBlob, sessionId }),
         }, CommitDiffTab)), 'git-panel: commit diff tab body')
         ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
           name: 'sidebar.right.pane.tab.title',

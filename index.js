@@ -57,6 +57,7 @@ const DEFAULT_CONFIG = {
   logLimit: 80,
   commitFilesLimit: 500,
   signCommits: false,
+  mediaMaxBytes: 32 * 1024 * 1024,
   allowRoots: [],
   browseLimit: 200,
   skipDirectories: DEFAULT_SKIP_DIRECTORIES,
@@ -64,6 +65,32 @@ const DEFAULT_CONFIG = {
 
 /** Hash of Git's empty tree; the diff base for a root commit. */
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+
+/** MIME type of a binary file that can be previewed, keyed by lowercase extension. */
+const MEDIA_MIME_BY_EXTENSION = Object.freeze({
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  avif: 'image/avif',
+  bmp: 'image/bmp',
+  ico: 'image/x-icon',
+  svg: 'image/svg+xml',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  oga: 'audio/ogg',
+  flac: 'audio/flac',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  mp4: 'video/mp4',
+  m4v: 'video/x-m4v',
+  webm: 'video/webm',
+  ogv: 'video/ogg',
+  mov: 'video/quicktime',
+  mkv: 'video/x-matroska',
+})
 
 /** One user-facing operation failure with a stable code. */
 class RequestError extends Error {
@@ -114,6 +141,7 @@ export function normalizeConfig(input) {
     logLimit: readConfigField(source, 'logLimit', DEFAULT_CONFIG.logLimit, isInteger(10, 300), 'an integer between 10 and 300'),
     commitFilesLimit: readConfigField(source, 'commitFilesLimit', DEFAULT_CONFIG.commitFilesLimit, isInteger(50, 5000), 'an integer between 50 and 5000'),
     signCommits: readConfigField(source, 'signCommits', DEFAULT_CONFIG.signCommits, (value) => typeof value === 'boolean', 'a boolean'),
+    mediaMaxBytes: readConfigField(source, 'mediaMaxBytes', DEFAULT_CONFIG.mediaMaxBytes, isInteger(1024, 128 * 1024 * 1024), 'an integer between 1024 and 134217728'),
     browseLimit: readConfigField(source, 'browseLimit', DEFAULT_CONFIG.browseLimit, isInteger(1, 10000), 'an integer between 1 and 10000'),
     skipDirectories: Object.freeze(skipDirectories.map((entry) => entry.toLowerCase())),
     allowRoots: Object.freeze(allowRoots.map((entry) => path.resolve(entry))),
@@ -251,6 +279,57 @@ export async function runGit(repo, args, options = {}) {
       )
     } catch (error) {
       resolve({ code: -1, stdout: '', stderr: '', message: `cannot run git: ${String(error)}` })
+    }
+  })
+}
+
+/**
+ * Run one git command and resolve its stdout as raw bytes.
+ *
+ * Used for blob reads of images, audio and video, where `runGit`'s UTF-8
+ * decoding would corrupt the payload.
+ * @param repo - absolute repository root.
+ * @param args - git arguments.
+ * @param options - optional timeout in milliseconds.
+ * @returns the exit code, stdout bytes, stderr text, and failure message.
+ */
+export async function runGitBuffer(repo, args, options = {}) {
+  const timeout = Number.isInteger(options.timeout) ? options.timeout : DEFAULT_CONFIG.gitTimeoutMs
+  return await new Promise((resolve) => {
+    try {
+      execFile(
+        'git',
+        ['-C', repo, '-c', 'core.quotepath=false', ...args],
+        {
+          cwd: repo,
+          windowsHide: true,
+          timeout,
+          maxBuffer: 64 * 1024 * 1024,
+          encoding: 'buffer',
+          env: {
+            ...process.env,
+            GIT_TERMINAL_PROMPT: '0',
+            GCM_INTERACTIVE: 'never',
+            GIT_OPTIONAL_LOCKS: '0',
+          },
+        },
+        (error, stdout, stderr) => {
+          const stdoutBuffer = Buffer.isBuffer(stdout) ? stdout : Buffer.alloc(0)
+          const stderrText = Buffer.isBuffer(stderr) ? stderr.toString('utf8') : String(stderr || '')
+          if (error === null || error === undefined) {
+            resolve({ code: 0, stdout: stdoutBuffer, stderr: stderrText, message: '' })
+            return
+          }
+          const exitCode = typeof error.code === 'number' ? error.code : -1
+          let message
+          if (error.killed) message = `git ${args[0] ?? ''} timed out after ${timeout} ms`.trim()
+          else if (exitCode === -1) message = `cannot run git: ${stderrText.trim() || error.message}`
+          else message = stderrText.trim() || error.message
+          resolve({ code: exitCode, stdout: stdoutBuffer, stderr: stderrText, message })
+        },
+      )
+    } catch (error) {
+      resolve({ code: -1, stdout: Buffer.alloc(0), stderr: '', message: `cannot run git: ${String(error)}` })
     }
   })
 }
@@ -728,6 +807,104 @@ export async function readDiff(repo, filePath, staged, config) {
 }
 
 /**
+ * MIME type of one repository-relative path, when it is a previewable binary.
+ * @param filePath - repository-relative path.
+ * @returns the MIME type, or null for a type the previewer does not render.
+ */
+export function mimeForFile(filePath) {
+  const name = String(filePath).split('/').pop() || ''
+  const dot = name.lastIndexOf('.')
+  if (dot <= 0 || dot === name.length - 1) return null
+  return MEDIA_MIME_BY_EXTENSION[name.slice(dot + 1).toLowerCase()] || null
+}
+
+/**
+ * Validate the revision selector of one blob request.
+ * @param value - raw `rev` object.
+ * @returns the normalized selector.
+ * @throws when the selector is malformed.
+ */
+function normalizeBlobRev(value) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new RequestError('bad_request', '`rev` must be an object.')
+  }
+  const type = value.type
+  if (type === 'commit' || type === 'parent') {
+    if (typeof value.hash !== 'string' || !/^[0-9a-fA-F]{4,40}$/.test(value.hash.trim())) {
+      throw new RequestError('bad_request', '`rev.hash` must be a 4-40 character hexadecimal commit id.')
+    }
+    return { type, hash: value.hash.trim() }
+  }
+  if (type === 'head' || type === 'index' || type === 'worktree') return { type }
+  throw new RequestError('bad_request', '`rev.type` must be commit, parent, head, index, or worktree.')
+}
+
+/**
+ * Resolve which blob or working file one request names.
+ * @param repo - absolute repository root.
+ * @param filePath - validated repository-relative path.
+ * @param revArg - raw revision selector.
+ * @param config - resolved configuration.
+ * @returns the blob object name or absolute file path; null when this side has no file.
+ * @throws when the revision or commit is invalid.
+ */
+async function resolveBlobSpec(repo, filePath, revArg, config) {
+  const rev = normalizeBlobRev(revArg)
+  if (rev.type === 'worktree') {
+    return { kind: 'file', absolute: path.join(repo, ...filePath.split('/')) }
+  }
+  if (rev.type === 'head') return { kind: 'git', object: `HEAD:${filePath}` }
+  if (rev.type === 'index') return { kind: 'git', object: `:${filePath}` }
+  const sha = await resolveCommit(repo, rev.hash, config)
+  if (rev.type === 'commit') return { kind: 'git', object: `${sha}:${filePath}` }
+  const meta = await runGit(repo, ['show', '-s', '--no-color', '--pretty=format:%P', sha], { timeout: config.gitTimeoutMs })
+  if (meta.code !== 0) throw gitFailure(meta, 'git show')
+  const parents = trimLine(meta.stdout).trim().split(' ').filter((parent) => parent.length > 0)
+  if (parents.length === 0) return null
+  return { kind: 'git', object: `${parents[0]}:${filePath}` }
+}
+
+/**
+ * Read one side of a binary file for native preview.
+ *
+ * The side is a blob at a commit, at that commit's first parent, at HEAD, at the
+ * index, or the working-tree file. Payloads above `mediaMaxBytes` are reported
+ * by size instead of transferred, and a side without a file reports
+ * `exists: false` so the preview can label it.
+ * @param repo - absolute repository root.
+ * @param filePath - repository-relative path.
+ * @param revArg - `{ type: 'commit'|'parent', hash }` or `{ type: 'head'|'index'|'worktree' }`.
+ * @param config - resolved configuration.
+ * @returns the existence flag, MIME type, byte size, and base64 payload.
+ * @throws when the revision is malformed or the commit cannot be resolved.
+ */
+export async function readBlob(repo, filePath, revArg, config) {
+  const safePath = normalizeFileArgument(filePath)
+  const mime = mimeForFile(safePath)
+  const spec = await resolveBlobSpec(repo, safePath, revArg, config)
+  if (spec === null) return { exists: false, mime }
+  if (spec.kind === 'file') {
+    try {
+      const stat = await fs.stat(spec.absolute)
+      if (!stat.isFile()) return { exists: false, mime }
+      if (stat.size > config.mediaMaxBytes) return { exists: true, tooLarge: true, size: stat.size, mime }
+      const buffer = await fs.readFile(spec.absolute)
+      return { exists: true, size: buffer.length, mime, base64: buffer.toString('base64') }
+    } catch {
+      return { exists: false, mime }
+    }
+  }
+  const sizeResult = await runGit(repo, ['cat-file', '-s', spec.object], { timeout: config.gitTimeoutMs })
+  if (sizeResult.code !== 0) return { exists: false, mime }
+  const size = Number(trimLine(sizeResult.stdout).trim())
+  if (!Number.isFinite(size) || size < 0) return { exists: false, mime }
+  if (size > config.mediaMaxBytes) return { exists: true, tooLarge: true, size, mime }
+  const blob = await runGitBuffer(repo, ['cat-file', 'blob', spec.object], { timeout: config.gitTimeoutMs })
+  if (blob.code !== 0) return { exists: false, mime }
+  return { exists: true, size: blob.stdout.length, mime, base64: blob.stdout.toString('base64') }
+}
+
+/**
  * Parse and validate one repository-relative path from a request.
  * @param value - candidate path.
  * @returns the validated path with forward slashes.
@@ -981,6 +1158,8 @@ export function createGitService(configInput) {
           normalizeFileArgument(payload.path),
           config,
         )
+      case 'blob':
+        return await readBlob(await requireRepository(payload.repo), payload.path, payload.rev, config)
       default:
         throw new RequestError('unknown_action', `Unknown action: ${String(action)}`)
     }
@@ -1031,6 +1210,7 @@ export function createGitService(configInput) {
     commitDetail: async (repo, hash) => await readCommitDetail(await requireRepository(repo), hash, config),
     commitDiff: async (repo, hash, filePath) =>
       await readCommitDiff(await requireRepository(repo), hash, normalizeFileArgument(filePath), config),
+    blob: async (repo, filePath, rev) => await readBlob(await requireRepository(repo), filePath, rev, config),
     requireRepository,
   }
 }

@@ -17,9 +17,11 @@ import * as path from 'node:path'
 import {
   browseDirectory,
   createGitService,
+  mimeForFile,
   normalizeConfig,
   normalizeFileArgument,
   parseStatus,
+  readBlob,
   readLog,
 } from '../index.js'
 
@@ -109,6 +111,7 @@ try {
     const config = normalizeConfig({})
     assert.equal(config.logLimit, 80)
     assert.equal(config.signCommits, false)
+    assert.equal(config.mediaMaxBytes, 32 * 1024 * 1024)
     assert.equal(config.browseLimit, 200)
     assert.ok(config.skipDirectories.includes('node_modules'))
     assert.deepEqual(config.allowRoots, [])
@@ -456,6 +459,59 @@ try {
     assert.equal(patch.truncated, false)
     await assert.rejects(() => service.commitDetail(repo, 'deadbeef'), /Unknown commit/)
     await assert.rejects(() => service.commitDetail(repo, 'not-a-hash'), /hexadecimal/)
+  })
+
+  await test('readBlob returns binary bytes at commits, parents, HEAD, index, and worktree', async () => {
+    const mediaRepo = initRepo(path.join(workspace, 'media-repo'))
+    const file = path.join(mediaRepo, 'logo.png')
+    const firstBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01])
+    writeFileSync(file, firstBytes)
+    git(mediaRepo, ['add', 'logo.png'])
+    git(mediaRepo, ['commit', '-m', 'add image'])
+    const first = git(mediaRepo, ['rev-parse', 'HEAD']).trim()
+    const secondBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x02, 0x03])
+    writeFileSync(file, secondBytes)
+    git(mediaRepo, ['add', 'logo.png'])
+    git(mediaRepo, ['commit', '-m', 'update image'])
+    const second = git(mediaRepo, ['rev-parse', 'HEAD']).trim()
+    const config = normalizeConfig({ mediaMaxBytes: 1024 })
+
+    assert.equal(mimeForFile('logo.png'), 'image/png')
+    assert.equal(mimeForFile('clip.mp3'), 'audio/mpeg')
+    assert.equal(mimeForFile('README.md'), null)
+
+    const atCommit = await readBlob(mediaRepo, 'logo.png', { type: 'commit', hash: second }, config)
+    assert.equal(atCommit.exists, true)
+    assert.equal(atCommit.mime, 'image/png')
+    assert.deepEqual(Buffer.from(atCommit.base64, 'base64'), secondBytes)
+
+    const atParent = await readBlob(mediaRepo, 'logo.png', { type: 'parent', hash: second }, config)
+    assert.deepEqual(Buffer.from(atParent.base64, 'base64'), firstBytes)
+
+    const atHead = await readBlob(mediaRepo, 'logo.png', { type: 'head' }, config)
+    assert.deepEqual(Buffer.from(atHead.base64, 'base64'), secondBytes)
+
+    const worktreeBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x04])
+    writeFileSync(file, worktreeBytes)
+    const atIndex = await readBlob(mediaRepo, 'logo.png', { type: 'index' }, config)
+    assert.deepEqual(Buffer.from(atIndex.base64, 'base64'), secondBytes)
+    const atWorktree = await readBlob(mediaRepo, 'logo.png', { type: 'worktree' }, config)
+    assert.deepEqual(Buffer.from(atWorktree.base64, 'base64'), worktreeBytes)
+
+    const missing = await readBlob(mediaRepo, 'missing.png', { type: 'head' }, config)
+    assert.equal(missing.exists, false)
+
+    const parentWithoutFile = await readBlob(mediaRepo, 'logo.png', { type: 'parent', hash: first }, config)
+    assert.equal(parentWithoutFile.exists, false)
+
+    writeFileSync(file, Buffer.alloc(2048, 7))
+    const oversized = await readBlob(mediaRepo, 'logo.png', { type: 'worktree' }, config)
+    assert.equal(oversized.exists, true)
+    assert.equal(oversized.tooLarge, true)
+    assert.equal(oversized.size, 2048)
+
+    await assert.rejects(() => readBlob(mediaRepo, 'logo.png', { type: 'nope' }, config), /rev.type/)
+    await assert.rejects(() => readBlob(mediaRepo, '../outside.png', { type: 'head' }, config), /inside the repository/)
   })
 
   await test('branches lists local branches and switch changes the current one', async () => {

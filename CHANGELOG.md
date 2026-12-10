@@ -11,6 +11,17 @@ moved or reshaped behaviour under `Changed`, corrected behaviour under `Fixed`.
 
 - Nothing yet.
 
+## 2.2.0
+
+### Added
+
+- Binary files now get a native preview instead of only "binary file, changes
+  cannot be shown": images render, audio and video get players, and the old and
+  new versions sit side by side on a wide pane or stacked on a narrow one, each
+  labelled with its commit/side and byte size.
+- `mediaMaxBytes` (default 33554432) caps how large a previewed side may be; a
+  larger side reports its size instead of transferring its bytes.
+
 ## 2.1.1
 
 ### Changed
