@@ -112,6 +112,7 @@ Edit the `git-panel` row in your profile patch (or the bundle's `cordis.patch.ym
 - Scrolling the list to the bottom loads the next page of older commits; the header shows how many are loaded so far.
 - Rows follow commit date, not lane order: commits from two branches can interleave when their dates alternate.
 - The commit-graph column can be widened or narrowed from its invisible right-edge handle; it never gets narrower than its lanes need, and double-clicking the handle restores the automatic width.
+- Lane colours come from the Git Graph extension's default palette, and a new line takes the hue farthest from the lanes beside it, so neighbouring lines never share a shade.
 
 ## Development
 
@@ -237,6 +238,7 @@ dsh plugin --profile web add link:/path/to/dsh-git-panel
 - 列表滚动到底部会自动加载下一页更早的提交，顶部显示已加载的提交数。
 - 提交行按提交时间排序，不按泳道排序：两个分支的提交时间交错时，它们的行也会交错出现。
 - 提交图列可以从右边缘的隐形热区拖宽或拖窄；不会窄到装不下当前泳道，双击热区恢复自动宽度。
+- 泳道颜色取自 Git Graph 扩展的默认调色盘；新线会挑与左右泳道色相差别最大的颜色，紧挨着的线不会撞色。
 
 ### 开发与许可
 

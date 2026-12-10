@@ -11,6 +11,15 @@ moved or reshaped behaviour under `Changed`, corrected behaviour under `Fixed`.
 
 - Nothing yet.
 
+## 2.1.1
+
+### Changed
+
+- Lane colours now use the Git Graph extension's default palette (blue, magenta,
+  green, orange, purple, red, cyan, pink, lime, orange-red, violet, yellow), and
+  a new line takes a hue as far as possible from the lanes beside it, so two
+  neighbouring lines no longer look alike.
+
 ## 2.1.0
 
 ### Added

@@ -362,19 +362,49 @@ window.__ModuleLoader__.load({
     const GRAPH_MAX_WIDTH = 360
     /** Keyboard step of the commit-graph column, in pixels. */
     const GRAPH_STEP = 8
-    /** Branch-line palette; fixed because the graph is a drawn figure, not text. */
+    /**
+     * Branch-line palette; the Git Graph extension's default colours, chosen for
+     * saturated, clearly separated hues on both light and dark themes.
+     */
     const LANE_COLORS = [
-      '#4c9aff',
-      '#f2a33c',
-      '#5cc98d',
-      '#e0567a',
-      '#a78bfa',
-      '#3fc1c9',
-      '#e5c07b',
-      '#ef7d57',
-      '#7aa2f7',
-      '#c678dd',
+      '#0085d9',
+      '#d9008f',
+      '#00d90a',
+      '#d98500',
+      '#a300d9',
+      '#ff0000',
+      '#00d9cc',
+      '#e138e8',
+      '#85d900',
+      '#dc5b23',
+      '#6f24d6',
+      '#ffcc00',
     ]
+
+    /**
+     * HSL hue, in degrees, of one `#rrggbb` colour.
+     * @param hex - six-digit hex colour.
+     * @returns the hue between 0 and 360.
+     */
+    function hueOfHex(hex) {
+      const value = hex.replace('#', '')
+      const red = parseInt(value.slice(0, 2), 16) / 255
+      const green = parseInt(value.slice(2, 4), 16) / 255
+      const blue = parseInt(value.slice(4, 6), 16) / 255
+      const max = Math.max(red, green, blue)
+      const min = Math.min(red, green, blue)
+      const span = max - min
+      if (span === 0) return 0
+      let hue
+      if (max === red) hue = ((green - blue) / span) % 6
+      else if (max === green) hue = (blue - red) / span + 2
+      else hue = (red - green) / span + 4
+      hue *= 60
+      return hue < 0 ? hue + 360 : hue
+    }
+
+    /** Hue of every palette entry, parallel to {@link LANE_COLORS}. */
+    const LANE_HUES = LANE_COLORS.map(hueOfHex)
     /** Porcelain letters the row badge renders verbatim. */
     const BADGE_LETTERS = 'MADRCUT?'
     /** Message fragments the Host uses for a working directory outside Git. */
@@ -1427,21 +1457,61 @@ window.__ModuleLoader__.load({
       const palette = LANE_COLORS.length
       let laneCount = 1
 
-      /** Smallest palette index no live lane holds, else one past the used count. */
-      const allocateColor = () => {
+      /**
+       * Pick a colour for one lane. Candidates are scored first on being
+       * distinguishable from every other live lane (a colour close to any lane in
+       * view is avoided even when that lane is not a direct neighbour), then on
+       * the hue distance to the two neighbouring lanes, so side-by-side lines
+       * never look alike.
+       * @param colors - current lane colours.
+       * @param lane - lane index that needs a colour.
+       * @returns a palette index.
+       */
+      const allocateColor = (colors, lane) => {
         const used = new Array(palette).fill(false)
-        let usedCount = 0
-        for (let index = 0; index < laneColors.length; index += 1) {
-          const color = laneColors[index]
+        const usedIndices = []
+        for (let index = 0; index < colors.length; index += 1) {
+          const color = colors[index]
           if (typeof color !== 'number' || color < 0 || color >= palette) continue
-          if (used[color]) continue
-          used[color] = true
-          usedCount += 1
+          if (!used[color]) {
+            used[color] = true
+            usedIndices.push(color)
+          }
         }
+        const neighbours = []
+        for (const offset of [-1, 1]) {
+          const color = colors[lane + offset]
+          if (typeof color === 'number' && color >= 0 && color < palette) neighbours.push(color)
+        }
+        const hueGap = (left, right) => {
+          const gap = Math.abs(LANE_HUES[left] - LANE_HUES[right])
+          return Math.min(gap, 360 - gap)
+        }
+        let best = -1
+        let bestNear = -1
+        let bestAll = -1
         for (let index = 0; index < palette; index += 1) {
-          if (!used[index]) return index
+          if (used[index]) continue
+          let near = 360
+          for (let neighbour = 0; neighbour < neighbours.length; neighbour += 1) {
+            near = Math.min(near, hueGap(index, neighbours[neighbour]))
+          }
+          let all = 360
+          for (let other = 0; other < usedIndices.length; other += 1) {
+            all = Math.min(all, hueGap(index, usedIndices[other]))
+          }
+          const distinct = all >= 40
+          const bestDistinct = bestAll >= 40
+          if (best === -1
+            || (distinct && !bestDistinct)
+            || (distinct === bestDistinct && near > bestNear)
+            || (distinct === bestDistinct && near === bestNear && all > bestAll)) {
+            best = index
+            bestNear = near
+            bestAll = all
+          }
         }
-        return (usedCount + 1) % palette
+        return best === -1 ? 0 : best
       }
 
       for (let index = 0; index < list.length; index += 1) {
@@ -1465,9 +1535,9 @@ window.__ModuleLoader__.load({
           if (lane === -1) lane = top.length
         }
         let dotColor = topColors[lane]
-        if (typeof dotColor !== 'number') dotColor = allocateColor()
+        if (typeof dotColor !== 'number') dotColor = allocateColor(topColors, lane)
         /** Colour a continuing lane keeps across the row. */
-        const colorOfTop = (topIndex) => (typeof topColors[topIndex] === 'number' ? topColors[topIndex] : allocateColor())
+        const colorOfTop = (topIndex) => (typeof topColors[topIndex] === 'number' ? topColors[topIndex] : allocateColor(topColors, topIndex))
 
         // Columns stay where they are: continuing lanes are copied unchanged, so
         // their lines remain vertical. This commit's own column keeps the first
@@ -1500,9 +1570,9 @@ window.__ModuleLoader__.load({
               bottomColors.push(null)
             }
             bottom[target] = parent
-            bottomColors[target] = allocateColor()
+            bottomColors[target] = allocateColor(bottomColors, target)
           }
-          if (typeof bottomColors[target] !== 'number') bottomColors[target] = allocateColor()
+          if (typeof bottomColors[target] !== 'number') bottomColors[target] = allocateColor(bottomColors, target)
           targets.push({ lane: target, order: parentIndex, colorIndex: bottomColors[target] })
         }
 
